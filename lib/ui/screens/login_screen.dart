@@ -1,21 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:lab1/data/services/network_service.dart';
-import 'package:lab1/domain/repositories/i_auth_repository.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:lab1/logic/auth/auth_cubit.dart';
+import 'package:lab1/logic/auth/auth_state.dart';
 import 'package:lab1/ui/widgets/custom_button.dart';
 
 class LoginScreen extends StatefulWidget {
-  final IAuthRepository authRepository;
-  const LoginScreen({required this.authRepository, super.key});
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final NetworkService _networkService = NetworkService();
+  final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -24,100 +23,94 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _handleLogin() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    if (email.isEmpty || password.isEmpty) {
-      _showSnackBar('Заповніть усі поля!');
-      return;
-    }
-    if (!email.contains('@') || !email.contains('.')) {
-      _showSnackBar('Некоректний формат пошти!');
-      return;
-    }
-    if (!await _networkService.hasConnection()) {
-      if (!mounted) return;
-      _showSnackBar('Відсутнє інтернет-з\'єднання! Вхід заблоковано.');
-      return;
-    }
-    setState(() => _isLoading = true);
-    final success = await widget.authRepository.signIn(email, password);
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    if (success) {
-      Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (r) => false);
-    } else {
-      _showSnackBar('Помилка авторизації на сервері!');
-    }
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    context.read<AuthCubit>().signIn(
+      _emailController.text,
+      _passwordController.text,
+    );
   }
 
-  void _showSnackBar(String msg) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7F6),
+      body: BlocConsumer<AuthCubit, AuthState>(
+        listener: (context, state) {
+          if (state is AuthAuthenticated) {
+            Navigator.pushReplacementNamed(context, '/dashboard');
+          } else if (state is AuthError) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.message),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+        },
+        builder: (context, state) {
+          final isLoading = state is AuthLoading;
+          return Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(Icons.eco, size: 64, color: Colors.green.shade600),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Smart Plant Care',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1B4332),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    TextFormField(
+                      controller: _emailController,
+                      decoration: _deco('Email', Icons.email_outlined),
+                      validator: (v) => (v == null || !v.contains('@'))
+                          ? 'Введіть email'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: _deco('Пароль', Icons.lock_outline),
+                      validator: (v) => (v == null || v.length < 6)
+                          ? 'Мінімум 6 символів'
+                          : null,
+                    ),
+                    const SizedBox(height: 24),
+                    if (isLoading)
+                      const Center(child: CircularProgressIndicator())
+                    else
+                      CustomButton(text: 'Увійти', onPressed: _submit),
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, '/register'),
+                      child: const Text('Немає акаунту? Зареєструватися'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   InputDecoration _deco(String label, IconData icon) => InputDecoration(
     labelText: label,
     prefixIcon: Icon(icon),
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
     filled: true,
     fillColor: Colors.white,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
   );
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.green.shade50,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(Icons.eco, size: 96, color: Colors.green),
-                const SizedBox(height: 16),
-                const Text(
-                  'Smart Plant Care',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                TextField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: _deco('Електронна пошта', Icons.email_outlined),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: true,
-                  decoration: _deco('Пароль', Icons.lock_outline),
-                ),
-                const SizedBox(height: 28),
-                if (_isLoading)
-                  const Center(child: CircularProgressIndicator())
-                else
-                  CustomButton(text: 'УВІЙТИ', onPressed: _handleLogin),
-                TextButton(
-                  onPressed: () => Navigator.pushNamed(context, '/register'),
-                  child: const Text(
-                    'Немає акаунту? Зареєструватися',
-                    style: TextStyle(color: Colors.green),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
