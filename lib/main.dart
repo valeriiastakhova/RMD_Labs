@@ -1,62 +1,54 @@
 import 'package:flutter/material.dart';
-import 'package:lab1/data/repositories/remote_auth_repository.dart';
-import 'package:lab1/data/repositories/remote_plant_repository.dart';
-import 'package:lab1/data/services/network_service.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:lab1/di/service_locator.dart';
 import 'package:lab1/domain/repositories/i_auth_repository.dart';
-import 'package:lab1/domain/repositories/i_plant_repository.dart';
+import 'package:lab1/logic/auth/auth_cubit.dart';
+import 'package:lab1/logic/plants/plants_cubit.dart';
 import 'package:lab1/ui/screens/dashboard_screen.dart';
 import 'package:lab1/ui/screens/login_screen.dart';
 import 'package:lab1/ui/screens/profile_screen.dart';
 import 'package:lab1/ui/screens/registration_screen.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  final IAuthRepository authRepo = RemoteAuthRepository();
-  final IPlantRepository plantRepo = RemotePlantRepository();
-  final savedEmail = await authRepo.getCurrentEmail();
-  final isOnline = await NetworkService().hasConnection();
-
-  runApp(
-    SmartPlantApp(
-      initialRoute: savedEmail != null ? '/dashboard' : '/login',
-      startedOffline: !isOnline,
-      authRepository: authRepo,
-      plantRepository: plantRepo,
-    ),
-  );
+  setupLocator();
+  final savedEmail = await sl<IAuthRepository>().getCurrentEmail();
+  runApp(SmartPlantApp(isLoggedIn: savedEmail != null));
 }
 
 class SmartPlantApp extends StatelessWidget {
-  final String initialRoute;
-  final bool startedOffline;
-  final IAuthRepository authRepository;
-  final IPlantRepository plantRepository;
+  final bool isLoggedIn;
 
-  const SmartPlantApp({
-    required this.initialRoute,
-    required this.startedOffline,
-    required this.authRepository,
-    required this.plantRepository,
-    super.key,
-  });
+  const SmartPlantApp({required this.isLoggedIn, super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Smart Plant Care',
-      initialRoute: initialRoute,
-      routes: {
-        '/login': (context) => LoginScreen(authRepository: authRepository),
-        '/register': (context) =>
-            RegistrationScreen(authRepository: authRepository),
-        '/dashboard': (context) => DashboardScreen(
-          plantRepository: plantRepository,
-          startedOffline: startedOffline,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<AuthCubit>(
+          create: (_) {
+            final cubit = sl<AuthCubit>();
+            if (isLoggedIn) cubit.loadProfile();
+            return cubit;
+          },
         ),
-        '/profile': (context) => ProfileScreen(authRepository: authRepository),
-      },
+        BlocProvider<PlantsCubit>(create: (_) => sl<PlantsCubit>()..init()),
+      ],
+      child: MaterialApp(
+        title: 'Smart Plant Care',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
+          useMaterial3: true,
+        ),
+        initialRoute: isLoggedIn ? '/dashboard' : '/login',
+        routes: {
+          '/login': (_) => const LoginScreen(),
+          '/register': (_) => const RegistrationScreen(),
+          '/dashboard': (_) => const DashboardScreen(),
+          '/profile': (_) => const ProfileScreen(),
+        },
+      ),
     );
   }
 }

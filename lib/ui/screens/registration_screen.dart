@@ -1,144 +1,117 @@
 import 'package:flutter/material.dart';
-import 'package:lab1/data/services/network_service.dart';
-import 'package:lab1/domain/repositories/i_auth_repository.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:lab1/logic/auth/auth_cubit.dart';
+import 'package:lab1/logic/auth/auth_state.dart';
 import 'package:lab1/ui/widgets/custom_button.dart';
 
 class RegistrationScreen extends StatefulWidget {
-  final IAuthRepository authRepository;
-  const RegistrationScreen({required this.authRepository, super.key});
+  const RegistrationScreen({super.key});
 
   @override
   State<RegistrationScreen> createState() => _RegistrationScreenState();
 }
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
-  final _networkService = NetworkService();
-  final _nameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  bool _isLoading = false;
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  String? _validate(String name, String email, String pass) {
-    if (name.isEmpty || email.isEmpty || pass.isEmpty) {
-      return 'Заповніть усі поля!';
-    }
-    if (RegExp(r'[0-9]').hasMatch(name)) {
-      return 'Ім\'я не повинно містити цифр!';
-    }
-    if (!email.contains('@') || !email.contains('.')) {
-      return 'Некоректний формат електронної пошти!';
-    }
-    if (pass.length < 8) return 'Пароль має бути не менше 8 символів!';
-    return null;
-  }
-
-  Future<void> _handleRegister() async {
-    final name = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    final pass = _passCtrl.text.trim();
-    final err = _validate(name, email, pass);
-    if (err != null) return _showSnackBar(err, Colors.red);
-
-    if (!await _networkService.hasConnection()) {
-      if (!mounted) return;
-      return _showSnackBar('Відсутнє інтернет-з\'єднання!', Colors.red);
-    }
-
-    setState(() => _isLoading = true);
-    final ok = await widget.authRepository.signUp(name, email, pass);
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    if (!ok) return _showSnackBar('Помилка реєстрації!', Colors.red);
-    _showSnackBar('Реєстрація успішна! Увійдіть в акаунт.', Colors.green);
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
-  }
-
-  void _showSnackBar(String msg, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: color),
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    context.read<AuthCubit>().signUp(
+      _nameController.text,
+      _emailController.text,
+      _passwordController.text,
     );
   }
-
-  InputDecoration _deco(String label, IconData icon) => InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        filled: true,
-        fillColor: Colors.white,
-      );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.green.shade50,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.green),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(
-                  Icons.person_add_alt_1,
-                  size: 80,
-                  color: Colors.green,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Реєстрація',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
+      backgroundColor: const Color(0xFFF5F7F6),
+      appBar: AppBar(title: const Text('Реєстрація')),
+      body: BlocConsumer<AuthCubit, AuthState>(
+        listener: (context, state) {
+          if (state is AuthAuthenticated) {
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              '/dashboard',
+              (_) => false,
+            );
+          } else if (state is AuthError) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.message),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+        },
+        builder: (context, state) {
+          final isLoading = state is AuthLoading;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _nameController,
+                    decoration: _deco('Ім\'я', Icons.person_outline),
+                    validator: _validateName,
                   ),
-                ),
-                const SizedBox(height: 32),
-                TextField(
-                  controller: _nameCtrl,
-                  decoration: _deco('Ім\'я', Icons.person_outline),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: _deco('Електронна пошта', Icons.email_outlined),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _passCtrl,
-                  obscureText: true,
-                  decoration:
-                      _deco('Пароль (мін. 8 символів)', Icons.lock_outline),
-                ),
-                const SizedBox(height: 32),
-                if (_isLoading)
-                  const Center(child: CircularProgressIndicator())
-                else
-                  CustomButton(
-                    text: 'ЗАРЕЄСТРУВАТИСЯ',
-                    onPressed: _handleRegister,
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _emailController,
+                    decoration: _deco('Email', Icons.email_outlined),
+                    validator: (v) => (v == null || !v.contains('@'))
+                        ? 'Невірний email'
+                        : null,
                   ),
-              ],
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _passwordController,
+                    obscureText: true,
+                    decoration: _deco('Пароль', Icons.lock_outline),
+                    validator: (v) => (v == null || v.length < 8)
+                        ? 'Мінімум 8 символів'
+                        : null,
+                  ),
+                  const SizedBox(height: 24),
+                  if (isLoading)
+                    const Center(child: CircularProgressIndicator())
+                  else
+                    CustomButton(text: 'Створити акаунт', onPressed: _submit),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
+
+  String? _validateName(String? v) {
+    if (v == null || v.trim().isEmpty) return 'Введіть ім\'я';
+    if (RegExp(r'[0-9]').hasMatch(v)) return 'Ім\'я не може містити цифр';
+    return null;
+  }
+
+  InputDecoration _deco(String label, IconData icon) => InputDecoration(
+    labelText: label,
+    prefixIcon: Icon(icon),
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+  );
 }
