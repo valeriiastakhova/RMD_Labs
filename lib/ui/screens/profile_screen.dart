@@ -2,20 +2,44 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lab1/logic/auth/auth_cubit.dart';
 import 'package:lab1/logic/auth/auth_state.dart';
+import 'package:my_flashlight_plugin/my_flashlight_plugin.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _toggleFlashlight(BuildContext context) async {
+    try {
+      final isOn = await MyFlashlightPlugin.toggle();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isOn ? 'Ліхтарик увімкнено' : 'Ліхтарик вимкнено'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } on FlashlightException catch (e) {
+      if (!context.mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Функція недоступна'),
+          content: Text(e.message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7F6),
-      appBar: AppBar(
-        title: const Text('Мій профіль'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: const Color(0xFF1B4332),
-      ),
+      appBar: AppBar(title: const Text('Мій профіль')),
       body: BlocConsumer<AuthCubit, AuthState>(
         listener: (context, state) {
           if (state is AuthUnauthenticated) {
@@ -30,13 +54,16 @@ class ProfileScreen extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                CircleAvatar(
-                  radius: 44,
-                  backgroundColor: Colors.green.shade100,
-                  child: Icon(
-                    Icons.person,
-                    size: 48,
-                    color: Colors.green.shade700,
+                GestureDetector(
+                  onLongPress: () => _toggleFlashlight(context),
+                  child: CircleAvatar(
+                    radius: 44,
+                    backgroundColor: Colors.green.shade100,
+                    child: Icon(
+                      Icons.person,
+                      size: 48,
+                      color: Colors.green.shade700,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -52,13 +79,11 @@ class ProfileScreen extends StatelessWidget {
                   state.email,
                   style: const TextStyle(fontSize: 15, color: Colors.black54),
                 ),
-                const SizedBox(height: 24),
-                _buildSessionCard(),
                 const Spacer(),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: () => _confirmLogout(context),
+                    onPressed: () => context.read<AuthCubit>().logOut(),
                     icon: const Icon(Icons.logout, color: Colors.redAccent),
                     label: const Text(
                       'Вийти з акаунту',
@@ -70,51 +95,6 @@ class ProfileScreen extends StatelessWidget {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildSessionCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.verified_user, color: Colors.green),
-          SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'JWT-сесія активна. Профіль синхронізовано з офлайн-кешем.',
-              style: TextStyle(fontSize: 13, color: Colors.black87),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmLogout(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Вихід з акаунту'),
-        content: const Text('Ви дійсно бажаєте вийти?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Скасувати'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              context.read<AuthCubit>().logOut();
-            },
-            child: const Text('Вийти', style: TextStyle(color: Colors.red)),
-          ),
-        ],
       ),
     );
   }
