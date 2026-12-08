@@ -15,13 +15,9 @@ class RemoteAuthRepository implements IAuthRepository {
 
   @override
   Future<bool> signUp(String name, String email, String password) async {
-    try {
-      await _api.post('/users', {'name': name, 'email': email});
-      await _storeToken(email);
-      return await _cache.signUp(name, email, password);
-    } catch (_) {
-      return false;
-    }
+    await _api.post('/users', {'name': name, 'email': email});
+    await _storeToken(email);
+    return _cache.signUp(name, email, password);
   }
 
   @override
